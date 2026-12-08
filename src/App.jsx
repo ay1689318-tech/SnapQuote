@@ -36,17 +36,21 @@ function Estimate({ min, max, urgent }) {
 
 function Auth() {
   const [mode, setMode] = useState('login')
-  const [f, setF] = useState({ email: '', password: '', full_name: '', phone_number: '', role: 'customer', specialty: CATS[0].name })
+  const [f, setF] = useState({ password: '', full_name: '', phone_number: '', role: 'customer', specialty: CATS[0].name })
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
   const u = (k, v) => setF((s) => ({ ...s, [k]: v }))
   const submit = async (e) => {
-    e.preventDefault(); setBusy(true); setMsg('')
-    const { email, password, ...meta } = f
+    e.preventDefault(); setMsg('')
+    const cleanPhone = f.phone_number.replace(/\D/g, '')
+    if (cleanPhone.length !== 10) return setMsg('Enter a valid 10-digit mobile number.')
+    setBusy(true)
+    const email = `${cleanPhone}@snapquote.local`
+    const password = f.password
     const { data, error } = mode === 'login'
       ? await supabase.auth.signInWithPassword({ email, password })
-      : await supabase.auth.signUp({ email, password, options: { data: { ...meta, specialty: f.role === 'technician' ? f.specialty : null } } })
-    if (error) setMsg(error.message)
-    else if (mode === 'signup' && !data.session) setMsg('Check your email to confirm your account, then log in.')
+      : await supabase.auth.signUp({ email, password, options: { data: { full_name: f.full_name.trim(), phone_number: cleanPhone, role: f.role, specialty: f.role === 'technician' ? f.specialty : null } } })
+    if (error) setMsg(error.message === 'Invalid login credentials' ? 'Wrong mobile number or PIN.' : error.message)
+    else if (mode === 'signup' && !data.session) setMsg('Account created, but Supabase is still asking for email confirmation. Turn off "Confirm email" in Authentication settings, then log in.')
     setBusy(false)
   }
   return (
@@ -54,18 +58,17 @@ function Auth() {
       <div className="flex items-center gap-2"><div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-600"><Wrench size={22} color="#fff" /></div><span className="text-2xl font-extrabold text-slate-900">SnapQuote</span></div>
       <p className="text-sm">Post a photo of what’s broken. Local technicians send flat-rate bids.</p>
       <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm font-bold">
-        {['login', 'signup'].map((m) => (<button type="button" key={m} onClick={() => setMode(m)} className={`rounded-lg py-2 ${mode === m ? 'bg-blue-600 text-white' : 'text-slate-500'}`}>{m === 'login' ? 'Log in' : 'Sign up'}</button>))}
+        {['login', 'signup'].map((m) => (<button type="button" key={m} onClick={() => { setMode(m); setMsg('') }} className={`rounded-lg py-2 ${mode === m ? 'bg-blue-600 text-white' : 'text-slate-500'}`}>{m === 'login' ? 'Log in' : 'Sign up'}</button>))}
       </div>
-      {mode === 'signup' && (<>
+      {mode === 'signup' && (
         <div className="grid grid-cols-2 gap-2">
           {[['customer', 'Customer'], ['technician', 'Technician']].map(([r, l]) => (<button type="button" key={r} onClick={() => u('role', r)} className={`rounded-xl border-2 p-3 text-sm font-bold ${f.role === r ? 'border-blue-600 text-slate-900' : 'border-slate-200 text-slate-500'}`}>{l}</button>))}
         </div>
-        <Field label="Full name"><input required className={inp} value={f.full_name} onChange={(e) => u('full_name', e.target.value)} /></Field>
-        <Field label="Phone number (shared only after a bid is accepted)"><input required type="tel" className={inp} placeholder="10-digit mobile" value={f.phone_number} onChange={(e) => u('phone_number', e.target.value)} /></Field>
-        {f.role === 'technician' && (<Field label="Primary specialty"><select className={inp} value={f.specialty} onChange={(e) => u('specialty', e.target.value)}>{CATS.map((c) => <option key={c.name}>{c.name}</option>)}</select></Field>)}
-      </>)}
-      <Field label="Email"><input required type="email" className={inp} value={f.email} onChange={(e) => u('email', e.target.value)} /></Field>
-      <Field label="Password"><input required type="password" minLength={6} className={inp} value={f.password} onChange={(e) => u('password', e.target.value)} /></Field>
+      )}
+      {mode === 'signup' && <Field label="Full Name"><input required className={inp} value={f.full_name} onChange={(e) => u('full_name', e.target.value)} /></Field>}
+      <Field label="10-Digit Mobile Number"><input required type="tel" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" className={inp} placeholder="9876543210" value={f.phone_number} onChange={(e) => u('phone_number', e.target.value.replace(/\D/g, ''))} /></Field>
+      {mode === 'signup' && f.role === 'technician' && (<Field label="Primary specialty"><select className={inp} value={f.specialty} onChange={(e) => u('specialty', e.target.value)}>{CATS.map((c) => <option key={c.name}>{c.name}</option>)}</select></Field>)}
+      <Field label="6-Digit PIN (minimum 6 characters)"><input required type="password" inputMode="numeric" minLength={6} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} className={inp} value={f.password} onChange={(e) => u('password', e.target.value)} /></Field>
       {msg && <p className="text-sm rounded-lg bg-amber-50 text-amber-800 p-3">{msg}</p>}
       <button className={btn} disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Log in' : 'Create account'}</button>
     </form>
